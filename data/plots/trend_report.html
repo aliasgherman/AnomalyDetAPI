@@ -1,0 +1,28 @@
+<html><head><title>AnomalyDetAPI trend-change report</title>
+    <style>body{font-family:sans-serif;margin:24px} .card{margin-bottom:40px;
+    border:1px solid #ddd;border-radius:8px;padding:16px}</style></head>
+    <body><h1>AnomalyDetAPI — trend-change (PELT) evaluation</h1>
+        <div class="card">
+          <h2>art_monday_collective_anomaly_down.csv</h2>
+          <p>2 changepoints, 2 significant
+             | model=rbf, penalty=15, min_size=48</p>
+          <ul><li>2024-03-11 09:10:00 — down Δ-29.6 ✅ significant</li>
+<li>2024-03-11 18:45:00 — up Δ+29.0 ✅ significant</li></ul>
+          <img src="trend_art_monday_collective_anomaly_down.png" style="max-width:100%"/>
+        </div>
+        <div class="card">
+          <h2>art_wednesday_collective_anomaly_up.csv</h2>
+          <p>10 changepoints, 2 significant
+             | model=rbf, penalty=15, min_size=48</p>
+          <ul><li>2024-01-17 09:05:00 — down Δ-2.7 (not significant)</li>
+<li>2024-01-17 18:15:00 — up Δ+3.0 (not significant)</li>
+<li>2024-02-21 09:05:00 — down Δ-1.8 (not significant)</li>
+<li>2024-02-21 18:15:00 — up Δ+2.0 (not significant)</li>
+<li>2024-02-28 09:15:00 — down Δ-0.7 (not significant)</li>
+<li>2024-02-28 18:00:00 — up Δ+0.6 (not significant)</li>
+<li>2024-03-06 09:00:00 — up Δ+0.5 (not significant)</li>
+<li>2024-03-06 18:10:00 — down Δ-0.3 (not significant)</li>
+<li>2024-03-13 09:10:00 — up Δ+30.2 ✅ significant</li>
+<li>2024-03-13 19:10:00 — down Δ-30.5 ✅ significant</li></ul>
+          <img src="trend_art_wednesday_collective_anomaly_up.png" style="max-width:100%"/>
+        </div></body></html>

@@ -1,0 +1,1 @@
+"""Core detection logic (framework-agnostic, no DB / logging dependencies)."""
