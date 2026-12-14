@@ -59,6 +59,7 @@ AnomalyDetAPI/
 │   ├── core/trend_change.py  # PELT changepoint detection (ruptures)
 │   ├── functions.py          # plain-function interface (detect_anomalies, detect_trend_changes, ...)
 │   ├── schemas.py            # pydantic request/response models (shared envelope)
+│   ├── usage.py              # loguru logging + SQLite usage tracker
 │   └── api/app.py            # FastAPI app (create_app / app)
 ├── scripts/download_data.py  # HF dataset downloader + ground truth
 └── tests/                    # pytest suite: functions, API, trend unit, datasets
@@ -108,28 +109,70 @@ Also available: `detect_trend_changes_from_records(records)`, and via dispatch
 
 ## Run the API
 
+The server binds to **127.0.0.1:19192** (localhost only) by default:
+
 ```bash
-uv run uvicorn anomaly_det_api.api.app:app --host 0.0.0.0 --port 8000
-# or: uv run python -m anomaly_det_api.api.app  (defaults to port 8000)
+export ANOMALYDET_API_TOKEN=my-secret-token   # bearer token for protected endpoints
+uv run uvicorn anomaly_det_api.api.app:app --host 127.0.0.1 --port 19192
+# or: uv run python -m anomaly_det_api.api.app  (binds 127.0.0.1:19192)
 ```
 
-Interactive docs at `http://localhost:8000/docs`.
+Interactive docs at `http://localhost:19192/docs`.
+
+### Authentication
+
+All endpoints except `/health` require a bearer token:
+
+```
+Authorization: Bearer <token>
+```
+
+The token is read from the `ANOMALYDET_API_TOKEN` environment variable. If it
+is not set, a random token is generated at startup and logged once — set the
+variable to a fixed value for stable access.
+
+### Usage tracking & metrics
+
+Every request is:
+
+* **logged** via loguru — rotating file sink at `logs/anomaly_det_api.log`
+  (10 MB rotation, 5 files kept) plus stderr;
+* **recorded in SQLite** (`usage.db`, override with `ANOMALYDET_USAGE_DB`) —
+  method, path, status code, client host, authenticated flag and the
+  server-side **response time in ms**.
+
+Query the metrics through the API:
+
+```bash
+curl -H "Authorization: Bearer $ANOMALYDET_API_TOKEN" \
+  http://127.0.0.1:19192/usage/summary
+# {"total_requests": 42, "server_errors": 0, "unauthorized_attempts": 2,
+#  "by_endpoint": [{"path": "/detect", "n_requests": 10, "avg_ms": 850.2, ...}]}
+
+curl -H "Authorization: Bearer $ANOMALYDET_API_TOKEN" \
+  "http://127.0.0.1:19192/usage/recent?limit=20"
+```
 
 ### Endpoints
 
 | Method | Route | Purpose |
 |---|---|---|
-| GET | `/health` | liveness + version |
-| GET | `/detectors` | detector types + algorithms |
-| POST | `/detect` | run detection (body = `DetectionRequest`, `detector_type` selects algorithm) |
-| POST | `/detect/seasonal` | explicit alias for seasonal anomaly detection |
-| POST | `/detect/trend_change` | explicit alias for PELT trend-change detection |
+| GET | `/health` | liveness + version (public) |
+| GET | `/detectors` | detector types + algorithms 🔒 |
+| POST | `/detect` | run detection (body = `DetectionRequest`, `detector_type` selects algorithm) 🔒 |
+| POST | `/detect/seasonal` | explicit alias for seasonal anomaly detection 🔒 |
+| POST | `/detect/trend_change` | explicit alias for PELT trend-change detection 🔒 |
+| GET | `/usage/summary` | request counts, errors, avg/max response time per endpoint 🔒 |
+| GET | `/usage/recent` | most recent request events 🔒 |
+
+🔒 = requires `Authorization: Bearer <token>`.
 
 ### Example: seasonal anomaly via curl
 
 ```bash
-curl -X POST http://localhost:8000/detect \
+curl -X POST http://127.0.0.1:19192/detect \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $ANOMALYDET_API_TOKEN" \
   -d '{
     "series": [
       {"timestamp": "2024-01-01T00:00:00", "value": 100.0},
@@ -147,8 +190,9 @@ curl -X POST http://localhost:8000/detect \
 ### Example: trend-change via curl
 
 ```bash
-curl -X POST http://localhost:8000/detect/trend_change \
+curl -X POST http://127.0.0.1:19192/detect/trend_change \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $ANOMALYDET_API_TOKEN" \
   -d '{
     "series": [
       {"timestamp": "2024-01-01T00:00:00", "value": 100.0},
@@ -165,17 +209,21 @@ curl -X POST http://localhost:8000/detect/trend_change \
 ```python
 import httpx
 
+TOKEN = "my-secret-token"
+headers = {"Authorization": f"Bearer {TOKEN}"}
 series = [{"timestamp": ts.isoformat(), "value": float(v)} for ts, v in zip(df.DATETIME_KEY, df.kpi)]
 
 r = httpx.post(
-    "http://localhost:8000/detect",
+    "http://127.0.0.1:19192/detect",
     json={"series": series, "kpi": "cpu_usage", "detector_type": "seasonal_anomaly"},
+    headers=headers,
 )
 print(r.json()["n_anomalies"], r.json()["anomalies"])
 
 r = httpx.post(
-    "http://localhost:8000/detect/trend_change",
+    "http://127.0.0.1:19192/detect/trend_change",
     json={"series": series, "kpi": "cpu_usage"},
+    headers=headers,
 )
 body = r.json()
 print(body["n_significant"], body["changepoints"])
